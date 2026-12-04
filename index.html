@@ -92,8 +92,13 @@ function meetNote(date) {
   meets.forEach(function (m) { var x = Math.abs(dn(date) - dn(m)); if (g === null || x < g) g = x; });
   if (g === null || g > 7) return null;
   if (g === 0) return { t: '会う予定が入っている日', c: 'booked' };
-  if (g === 1) return { t: 'まだ会えてない日！この日に予約すると、みづきと毎日会えることになるよ！', c: 'free' };
-  return { t: 'まだ会えてない日！この日に予約すると、みづきと' + g + '日に1回会えることになるよ！', c: 'free' };
+  var pool = [
+    'この日にオーバークックしないと、キッチンの住人がお腹を空かせるよ！',
+    'この日にやらないと、オーバークックの腕が落ちちゃうよ！',
+    'この日にオーバークックしないと、住人がお腹ペコペコになるよ…！'
+  ];
+  if (g >= 2) pool.push('前のオーバークックから' + g + '日空いてるよ！腕が落ちる前にやろう！');
+  return { t: pool[Math.floor(dn(date)) % pool.length], c: 'free' };
 }
 function render(more) {
   var d = state.data;
