@@ -18,7 +18,9 @@ h1{font-size:20px;margin:8px 0 14px}
 .dur.on{background:#222;color:#fff;border-color:#222}
 .day{background:#fff;border-radius:12px;padding:12px;margin:10px 0}
 .day h2{font-size:14px;margin:0 0 8px}
-.note{font-size:12px;color:#c2557a;margin:-4px 0 8px}
+.note{font-size:12px;margin:-4px 0 8px}
+.note.free{color:#c2557a}
+.note.booked{color:#8a8f98}
 .slots{display:flex;flex-wrap:wrap;gap:8px}
 .slot{border:1px solid #cfcac0;background:#faf9f6;border-radius:8px;padding:9px 0;width:calc(25% - 6px);font-size:15px;font-family:inherit}
 #status{text-align:center;color:#777;margin:18px 0;font-size:14px}
@@ -84,14 +86,14 @@ function fmtDur(m) {
 }
 function dn(s) { var p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]) / 86400000; }
 function meetNote(date) {
-  if (WHO !== 'ayana' || !date) return '';
+  if (WHO !== 'ayana' || !date) return null;
   var meets = (state.data && state.data.meets) || [];
   var g = null;
   meets.forEach(function (m) { var x = Math.abs(dn(date) - dn(m)); if (g === null || x < g) g = x; });
-  if (g === null || g > 7) return '';
-  if (g === 0) return 'この日はもう会う予定があるよ！（この日2回目）';
-  if (g === 1) return 'この日に予約すると、みづきと毎日会えることになるよ！';
-  return 'この日に予約すると、みづきと' + g + '日に1回会えることになるよ！';
+  if (g === null || g > 7) return null;
+  if (g === 0) return { t: '会う予定が入っている日', c: 'booked' };
+  if (g === 1) return { t: 'まだ会えてない日！この日に予約すると、みづきと毎日会えることになるよ！', c: 'free' };
+  return { t: 'まだ会えてない日！この日に予約すると、みづきと' + g + '日に1回会えることになるよ！', c: 'free' };
 }
 function render(more) {
   var d = state.data;
@@ -117,7 +119,7 @@ function render(more) {
     var box = document.createElement('div'); box.className = 'day';
     var h = document.createElement('h2'); h.textContent = day.label; box.appendChild(h);
     var note = meetNote(day.date);
-    if (note) { var nt = document.createElement('div'); nt.className = 'note'; nt.textContent = note; box.appendChild(nt); }
+    if (note) { var nt = document.createElement('div'); nt.className = 'note ' + note.c; nt.textContent = note.t; box.appendChild(nt); }
     var w = document.createElement('div'); w.className = 'slots';
     s.forEach(function (x) {
       var b = document.createElement('button'); b.className = 'slot'; b.textContent = x.t;
