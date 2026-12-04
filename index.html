@@ -31,10 +31,20 @@ h1{font-size:20px;margin:8px 0 14px}
 .row{display:flex;gap:10px}
 .row button{flex:1;padding:14px;border-radius:10px;border:1px solid #cfcac0;background:#fff;font-size:16px;font-family:inherit}
 #ok{background:#222;color:#fff;border-color:#222}
-.done{text-align:center;padding:40px 10px;font-size:18px}
+.done{text-align:center;padding:28px 10px 8px;font-size:18px}
+.toplink{display:block;text-align:right;font-size:13px;color:#8a8f98;background:none;border:0;margin:0 0 6px auto;font-family:inherit;padding:4px 0}
+.bk{background:#fff;border-radius:12px;padding:14px;margin:10px 0}
+.bk .d{font-size:16px;font-weight:600}
+.bk .t{font-size:14px;color:#666;margin:2px 0 10px}
+.bk .acts{display:flex;gap:8px;flex-wrap:wrap}
+.bk a,.bk button,.back{font-size:13px;padding:8px 12px;border-radius:999px;border:1px solid #cfcac0;background:#faf9f6;color:#222;text-decoration:none;font-family:inherit}
+.bk.new{border:2px solid #c2557a}
+.empty{text-align:center;color:#999;font-size:14px;margin:30px 0}
+.back{display:block;margin:16px auto;width:max-content}
 </style></head><body>
 <main>
 <h1 id="title">彩那とオーバークック</h1>
+<button class="toplink" id="tolist">予約一覧</button>
 <div id="durs"></div>
 <div id="status"></div>
 <div id="list"></div>
@@ -100,6 +110,66 @@ function meetNote(date) {
   if (g >= 2) pool.push('前のオーバークックから' + g + '日空いてるよ！腕が落ちる前にやろう！');
   return { t: pool[Math.floor(dn(date)) % pool.length], c: 'free' };
 }
+var WD = ['日', '月', '火', '水', '木', '金', '土'];
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function parseIso(iso) {
+  var m = iso.match(/^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/);
+  var y = +m[1], mo = +m[2], d = +m[3], hh = +m[4], mi = +m[5];
+  return { y: y, mo: mo, d: d, hh: hh, mi: mi, wd: new Date(Date.UTC(y, mo - 1, d)).getUTCDay() };
+}
+function endHM(p, dur) { var t = p.hh * 60 + p.mi + dur; return pad(Math.floor(t / 60) % 24) + ':' + pad(t % 60); }
+function fmtLocal(p, add) { var t = p.hh * 60 + p.mi + (add || 0); return '' + p.y + pad(p.mo) + pad(p.d) + 'T' + pad(Math.floor(t / 60)) + pad(t % 60) + '00'; }
+function utcStamp(p, add) { var t = Date.UTC(p.y, p.mo - 1, p.d, p.hh, p.mi + (add || 0)) - 9 * 3600000; var u = new Date(t); return '' + u.getUTCFullYear() + pad(u.getUTCMonth() + 1) + pad(u.getUTCDate()) + 'T' + pad(u.getUTCHours()) + pad(u.getUTCMinutes()) + '00Z'; }
+function gcalUrl(b) {
+  var p = parseIso(b.iso);
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(TITLES[WHO]) + '&dates=' + fmtLocal(p) + '/' + fmtLocal(p, b.dur) + '&ctz=Asia/Tokyo';
+}
+function icsText(items) {
+  var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//yoyaku//JP', 'CALSCALE:GREGORIAN'];
+  items.forEach(function (b, i) {
+    var p = parseIso(b.iso);
+    L.push('BEGIN:VEVENT', 'UID:' + utcStamp(p) + '-' + WHO + '@yoyaku', 'DTSTAMP:' + utcStamp(p), 'DTSTART:' + utcStamp(p), 'DTEND:' + utcStamp(p, b.dur), 'SUMMARY:' + TITLES[WHO], 'END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  return L.join('\r\n');
+}
+function downloadIcs(items) {
+  var blob = new Blob([icsText(items)], { type: 'text/calendar' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'yoyaku.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function copyText(b, btn) {
+  var p = parseIso(b.iso);
+  var s = TITLES[WHO] + ' ' + p.mo + '/' + p.d + '(' + WD[p.wd] + ') ' + pad(p.hh) + ':' + pad(p.mi) + '〜' + endHM(p, b.dur);
+  var done = function () { btn.textContent = 'コピーしたよ'; };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done, done); else done();
+}
+function showList(newIso) {
+  el('durs').innerHTML = ''; el('list').innerHTML = ''; el('tolist').style.display = 'none';
+  el('status').textContent = '読み込み中…';
+  get('api=list').then(function (r) {
+    var items = (r && r.items) || [];
+    var st = el('status'); st.innerHTML = '';
+    if (newIso) { var dn1 = document.createElement('div'); dn1.className = 'done'; dn1.textContent = '予約できました！ありがとう'; st.appendChild(dn1); }
+    var box = el('list'); box.innerHTML = '';
+    if (!items.length) { var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'まだ予約はありません'; box.appendChild(e); }
+    items.forEach(function (b) {
+      var p = parseIso(b.iso);
+      var c = document.createElement('div'); c.className = 'bk' + (b.iso === newIso ? ' new' : '');
+      c.innerHTML = '<div class="d"></div><div class="t"></div><div class="acts"></div>';
+      c.querySelector('.d').textContent = p.mo + '/' + p.d + '(' + WD[p.wd] + ') ' + pad(p.hh) + ':' + pad(p.mi) + '〜' + endHM(p, b.dur);
+      c.querySelector('.t').textContent = fmtDur(b.dur);
+      var acts = c.querySelector('.acts');
+      var g = document.createElement('a'); g.href = gcalUrl(b); g.target = '_blank'; g.rel = 'noopener'; g.textContent = 'Googleカレンダーに追加'; acts.appendChild(g);
+      var cp = document.createElement('button'); cp.textContent = 'コピー'; cp.onclick = function () { copyText(b, cp); }; acts.appendChild(cp);
+      box.appendChild(c);
+    });
+    if (items.length) { var ib = document.createElement('button'); ib.className = 'back'; ib.textContent = 'まとめてカレンダーに追加（.ics）'; ib.onclick = function () { downloadIcs(items); }; box.appendChild(ib); }
+    var bb = document.createElement('button'); bb.className = 'back'; bb.textContent = '日程を選ぶ画面にもどる'; bb.onclick = function () { location.reload(); }; box.appendChild(bb);
+  }).catch(function () { el('status').textContent = '読み込みに失敗しました。もう一度開いてください。'; });
+}
+el('tolist').onclick = function () { showList(null); };
 function render(more) {
   var d = state.data;
   el('status').textContent = more ? 'さらに先の日も読み込み中…' : '';
@@ -147,8 +217,7 @@ el('ok').onclick = function () {
   get('api=book&dur=' + state.dur + '&iso=' + encodeURIComponent(p.iso)).then(function (r) {
     el('sheet').className = ''; el('ok').disabled = false;
     if (r.ok) {
-      el('durs').innerHTML = ''; el('list').innerHTML = '';
-      el('status').innerHTML = '<div class="done">予約できました！ありがとう</div>';
+      showList(p.iso);
     } else {
       alert(r.message || '予約できませんでした。'); load(true);
     }
